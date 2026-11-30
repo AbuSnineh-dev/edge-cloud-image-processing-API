@@ -204,6 +204,9 @@ npm start
 
 ## Flutter Integration Notes
 
+The [Flutter benchmark client](flutter_client/README.md) runs paired Edge and
+Cloud trials, displays the grayscale PNGs and compares all six metrics.
+
 Use Dio (or another HTTP client that supports multipart uploads) to send
 the image.
 
@@ -211,7 +214,10 @@ Example using Dio:
 
 ``` dart
 final formData = FormData.fromMap({
-  'image': await MultipartFile.fromFile(imagePath),
+  'image': await MultipartFile.fromFile(
+    imagePath,
+    contentType: DioMediaType.parse(mimeType), // image/jpeg or image/png
+  ),
 });
 
 final stopwatch = Stopwatch()..start();
