@@ -11,6 +11,13 @@ bool _startsWith(List<int> bytes, List<int> signature) =>
     Iterable<int>.generate(signature.length)
         .every((index) => bytes[index] == signature[index]);
 
+double? _toMbps(int? bytes, Duration? duration) {
+  if (bytes == null || duration == null || duration.inMicroseconds <= 0) {
+    return null;
+  }
+  return (bytes * 8) / (duration.inMicroseconds / 1000000) / 1000000;
+}
+
 class BenchmarkImage {
   BenchmarkImage(this.name, this.bytes) : mimeType = _mimeType(bytes);
 
@@ -47,6 +54,8 @@ class ImageTrial {
     this.uploadBytes,
     this.downloadBytes,
     this.processingMs,
+    this.uploadMbps,
+    this.downloadMbps,
     this.error,
   });
 
@@ -54,6 +63,8 @@ class ImageTrial {
   final int? uploadBytes;
   final int? downloadBytes;
   final double? processingMs;
+  final double? uploadMbps;
+  final double? downloadMbps;
   final String? error;
 
   bool get succeeded => error == null;
@@ -70,7 +81,7 @@ class BenchmarkApi {
         BaseOptions(
           connectTimeout: const Duration(seconds: 15),
           sendTimeout: const Duration(seconds: 30),
-          receiveTimeout: const Duration(seconds: 30),
+          receiveTimeout: const Duration(seconds: 90),
         ),
       );
 
@@ -107,7 +118,12 @@ class BenchmarkApi {
     final bodySize = form.length;
     int? sent;
     int? received;
-    final stopwatch = Stopwatch()..start();
+    final totalWatch = Stopwatch()..start();
+    final uploadWatch = Stopwatch()..start();
+    Stopwatch? downloadWatch;
+    Duration? uploadDuration;
+    Duration? downloadDuration;
+
     try {
       final response = await _dio.postUri<List<int>>(
         _endpoint(base, 'process-image'),
@@ -116,10 +132,28 @@ class BenchmarkApi {
           responseType: ResponseType.bytes,
           validateStatus: (status) => status != null,
         ),
-        onSendProgress: (count, _) => sent = count,
-        onReceiveProgress: (count, _) => received = count,
+        onSendProgress: (count, _) {
+          sent = count;
+          if (uploadDuration == null && count >= bodySize) {
+            uploadWatch.stop();
+            uploadDuration = uploadWatch.elapsed;
+          }
+        },
+        onReceiveProgress: (count, _) {
+          received = count;
+          downloadWatch ??= Stopwatch()..start();
+        },
       );
-      stopwatch.stop();
+
+      totalWatch.stop();
+      if (uploadDuration == null) {
+        uploadWatch.stop();
+        uploadDuration = uploadWatch.elapsed;
+      }
+      if (downloadWatch != null) {
+        downloadWatch!.stop();
+        downloadDuration = downloadWatch!.elapsed;
+      }
 
       final bytes = response.data ?? const <int>[];
       final status = response.statusCode;
@@ -133,13 +167,16 @@ class BenchmarkApi {
       final serverMs = timing != null && timing.isFinite && timing >= 0
           ? timing
           : null;
+
       return (
         png: succeeded ? Uint8List.fromList(bytes) : null,
         trial: ImageTrial(
           uploadBytes: succeeded ? bodySize : sent,
           downloadBytes: bytes.length,
-          responseTime: stopwatch.elapsed,
+          responseTime: totalWatch.elapsed,
           processingMs: serverMs,
+          uploadMbps: _toMbps(succeeded ? bodySize : sent, uploadDuration),
+          downloadMbps: _toMbps(bytes.length, downloadDuration),
           error: succeeded
               ? null
               : status == 200
@@ -148,13 +185,23 @@ class BenchmarkApi {
         ),
       );
     } on DioException catch (error) {
-      stopwatch.stop();
+      totalWatch.stop();
+      if (uploadDuration == null) {
+        uploadWatch.stop();
+        uploadDuration = uploadWatch.elapsed;
+      }
+      if (downloadWatch != null) {
+        downloadWatch!.stop();
+        downloadDuration = downloadWatch!.elapsed;
+      }
       return (
         png: null,
         trial: ImageTrial(
           uploadBytes: sent,
           downloadBytes: received,
-          responseTime: stopwatch.elapsed,
+          responseTime: totalWatch.elapsed,
+          uploadMbps: _toMbps(sent, uploadDuration),
+          downloadMbps: _toMbps(received, downloadDuration),
           error: _requestError(error),
         ),
       );

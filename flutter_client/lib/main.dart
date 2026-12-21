@@ -52,7 +52,10 @@ class _BenchmarkScreenState extends State<BenchmarkScreen> {
   final _edge = _Target('Edge', const String.fromEnvironment('EDGE_BASE_URL'));
   final _cloud = _Target(
     'Cloud',
-    const String.fromEnvironment('CLOUD_BASE_URL'),
+    const String.fromEnvironment(
+      'CLOUD_BASE_URL',
+      defaultValue: 'https://edge-cloud-image-processing-api.onrender.com',
+    ),
   );
   BenchmarkImage? _image;
   String? _imageError;
