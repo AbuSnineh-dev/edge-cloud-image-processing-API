@@ -404,7 +404,13 @@ typedef _Metric = ({String label, String unit, num? Function(ImageTrial) read});
 
 final List<_Metric> _metrics = [
   (label: 'Upload size', unit: 'B', read: (trial) => trial.uploadBytes),
+  (label: 'Upload throughput', unit: 'Mbps', read: (trial) => trial.uploadMbps),
   (label: 'Download size', unit: 'B', read: (trial) => trial.downloadBytes),
+  (
+    label: 'Download throughput',
+    unit: 'Mbps',
+    read: (trial) => trial.downloadMbps,
+  ),
   (
     label: 'Total data transferred',
     unit: 'B',
